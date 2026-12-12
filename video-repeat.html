@@ -121,4 +121,244 @@
             // === Core Loop Logic V3 ===
             player.on('timeupdate', () => {
                 // Loop only when both A and B exist and B > A
-                if (loop
+                if (loopA !== null && loopB !== null && loopB > loopA) {
+                    // Add a 0.5s lower buffer for smoother looping
+                    if (player.currentTime >= loopB || player.currentTime < loopA - 0.5) {
+                        player.currentTime = loopA;
+                        player.play().catch(()=>{});
+                    }
+                }
+                if (Math.floor(player.currentTime) % 5 === 0) saveHistory();
+            });
+
+            player.on('ratechange', () => {
+                 document.getElementById('speed-display').innerText = player.speed + 'x';
+                 document.getElementById('speed-select').value = player.speed;
+            });
+
+            renderHistoryUI();
+        });
+
+        // === Logic Optimization: Smart Set Point A ===
+        function setA() {
+            const t = player.currentTime;
+            
+            // If B already exists
+            if (loopB !== null) {
+                if (t < loopB) {
+                    // Case 1: New A is before B (valid fine-tune) -> update A, keep B, keep looping
+                    loopA = t;
+                } else {
+                    // Case 2: New A is at or after B (invalid) -> update A and clear B
+                    loopA = t;
+                    loopB = null; 
+                    // Looping pauses naturally until a new B is set
+                }
+            } else {
+                // B does not exist yet; set A directly
+                loopA = t;
+            }
+            
+            updateUI();
+            saveHistory();
+        }
+
+        // === Logic Optimization: Smart Set Point B ===
+        function setB() {
+            if (loopA === null) {
+                return alert("Please set start point A first.");
+            }
+
+            const t = player.currentTime;
+            
+            if (t > loopA) {
+                // Case 1: B is after A (valid) -> update B and loop immediately
+                loopB = t;
+                player.currentTime = loopA;
+                player.play();
+            } else {
+                // Case 2: B is before or at A -> swap A and B so A < B remains valid
+                const oldA = loopA;
+                loopA = t;
+                loopB = oldA;
+                player.currentTime = loopA;
+                player.play();
+            }
+
+            updateUI();
+            saveHistory();
+        }
+
+        function clearPoint(point) {
+            if (point === 'a') loopA = null;
+            if (point === 'b') loopB = null;
+            updateUI();
+            saveHistory();
+        }
+
+        function clearAll() {
+            loopA = null;
+            loopB = null;
+            updateUI();
+            saveHistory();
+        }
+
+        function updateUI() {
+            const btnA = document.getElementById('btn-a');
+            const btnB = document.getElementById('btn-b');
+            const txtA = document.getElementById('text-a');
+            const txtB = document.getElementById('text-b');
+            const indicator = document.getElementById('loop-indicator');
+
+            // Update Point A button state
+            if (loopA !== null) {
+                txtA.innerHTML = `<span class="text-xs opacity-60">Start</span><br>${formatTime(loopA)}`;
+                btnA.classList.add('bg-blue-600', 'border-blue-300');
+                btnA.classList.remove('bg-gray-700', 'border-transparent');
+                // Enable Point B
+                btnB.disabled = false;
+                btnB.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                txtA.innerText = "🅰️ Set Start (A)";
+                btnA.classList.add('bg-gray-700', 'border-transparent');
+                btnA.classList.remove('bg-blue-600', 'border-blue-300');
+                // Disable Point B when A is unset
+                btnB.disabled = true;
+                btnB.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+
+            // Update Point B button state
+            if (loopB !== null) {
+                txtB.innerHTML = `<span class="text-xs opacity-60">End</span><br>${formatTime(loopB)}`;
+                btnB.classList.add('bg-blue-600', 'border-blue-300');
+                btnB.classList.remove('animate-pulse');
+            } else {
+                txtB.innerText = "🅱️ Set End (B)";
+                btnB.classList.remove('bg-blue-600', 'border-blue-300');
+                if (loopA !== null) btnB.classList.add('animate-pulse'); // Prompt user to click B
+            }
+
+            // Loop status indicator
+            if (loopA !== null && loopB !== null && loopB > loopA) {
+                indicator.classList.remove('hidden');
+            } else {
+                indicator.classList.add('hidden');
+            }
+        }
+
+        // === Core Playback & History Functions ===
+        function switchMode(mode) {
+            currentMode = mode;
+            const btnYt = document.getElementById('tab-yt');
+            const btnLocal = document.getElementById('tab-local');
+            const inputYt = document.getElementById('input-youtube');
+            const inputLocal = document.getElementById('input-local');
+
+            if (mode === 'youtube') {
+                btnYt.className = "px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow-lg";
+                btnLocal.className = "px-4 py-2 rounded-md text-sm font-bold text-gray-500 hover:text-white";
+                inputYt.classList.remove('hidden'); inputYt.classList.add('flex');
+                inputLocal.classList.add('hidden');
+            } else {
+                btnLocal.className = "px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow-lg";
+                btnYt.className = "px-4 py-2 rounded-md text-sm font-bold text-gray-500 hover:text-white";
+                inputLocal.classList.remove('hidden');
+                inputYt.classList.remove('flex'); inputYt.classList.add('hidden');
+            }
+        }
+
+        function loadYouTube(urlOverride = null, startAt = 0, loopPoints = null) {
+            const url = urlOverride || document.getElementById('yt-url').value;
+            if (!url) return alert("Please enter a YouTube URL.");
+            const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+            const match = url.match(regExp);
+            
+            if (match && match[2].length === 11) {
+                const videoId = match[2];
+                player.source = { type: 'video', sources: [{ src: videoId, provider: 'youtube' }] };
+                currentMedia = { id: videoId, title: `YouTube (${videoId})`, type: 'youtube' };
+                clearAll();
+                setTimeout(() => { const poster = document.querySelector('.plyr__poster'); if(poster) poster.style.display = 'none'; }, 1000);
+                player.once('ready', () => {
+                    if (startAt > 0) player.currentTime = startAt;
+                    if (loopPoints) { loopA = loopPoints.a; loopB = loopPoints.b; updateUI(); }
+                    saveHistory();
+                });
+            } else { alert("Invalid YouTube link."); }
+        }
+
+        document.getElementById('local-file').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            player.source = { type: 'video', sources: [{ src: url, type: file.type || 'video/mp4' }] };
+            currentMedia = { id: file.name, title: file.name, type: 'local' };
+            clearAll();
+            const saved = historyData.find(h => h.id === file.name && h.type === 'local');
+            player.once('ready', () => {
+                if (saved) {
+                    player.currentTime = saved.timestamp;
+                    if (saved.loop) { loopA = saved.loop.a; loopB = saved.loop.b; updateUI(); }
+                    player.play().catch(()=>{});
+                }
+                saveHistory();
+            });
+        });
+
+        function changeSpeed(val) { player.speed = parseFloat(val); }
+
+        function saveHistory() {
+            if (!currentMedia.id) return;
+            const record = {
+                id: currentMedia.id, title: currentMedia.title, type: currentMedia.type,
+                timestamp: player.currentTime,
+                loop: (loopA && loopB) ? { a: loopA, b: loopB } : null,
+                date: new Date().getTime()
+            };
+            const index = historyData.findIndex(h => h.id === record.id && h.type === record.type);
+            if (index > -1) historyData.splice(index, 1);
+            historyData.unshift(record);
+            if (historyData.length > 20) historyData.pop();
+            localStorage.setItem('video_ab_history_v3', JSON.stringify(historyData));
+            renderHistoryUI();
+        }
+
+        function renderHistoryUI() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            if (historyData.length === 0) return list.innerHTML = '<div class="text-center text-gray-600 mt-10 text-xs">No history yet</div>';
+            historyData.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "bg-gray-800 hover:bg-gray-700 p-3 rounded-lg cursor-pointer transition-all border border-gray-700 hover:border-blue-500 group";
+                const isYt = item.type === 'youtube';
+                div.innerHTML = `
+                    <div class="flex items-center gap-2 mb-2"><span class="text-xs font-bold px-1.5 py-0.5 rounded ${isYt ? 'bg-red-900 text-red-200' : 'bg-blue-900 text-blue-200'}">${isYt ? 'YT' : 'FILE'}</span><div class="text-xs font-bold text-gray-300 truncate flex-1">${item.title}</div></div>
+                    <div class="flex justify-between items-end"><div class="text-[10px] text-gray-500">Progress: <span class="text-blue-400 font-mono">${formatTime(item.timestamp)}</span></div>${item.loop ? '<span class="text-[10px] bg-green-900 text-green-300 px-1 rounded">A-B</span>' : ''}</div>
+                `;
+                div.onclick = () => restoreHistory(item);
+                list.appendChild(div);
+            });
+        }
+
+        function restoreHistory(item) {
+            if (item.type === 'youtube') {
+                switchMode('youtube'); document.getElementById('yt-url').value = `https://youtu.be/${item.id}`;
+                loadYouTube(null, item.timestamp, item.loop);
+            } else {
+                switchMode('local'); alert(`Please reselect the file:\n${item.id}`);
+                const box = document.getElementById('input-local'); box.classList.add('ring-2', 'ring-blue-500'); setTimeout(() => box.classList.remove('ring-2', 'ring-blue-500'), 2000);
+            }
+        }
+
+        function clearHistory() { if(confirm('Clear all history?')) { localStorage.removeItem('video_ab_history_v3'); historyData = []; renderHistoryUI(); } }
+        function formatTime(s) { if (!s) return "0:00"; const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return `${m}:${sec.toString().padStart(2, '0')}`; }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+            if (e.code === 'ArrowLeft') setA();
+            if (e.code === 'ArrowRight') setB();
+            if (e.code === 'Escape') clearAll();
+        });
+    </script>
+</body>
+</html>
