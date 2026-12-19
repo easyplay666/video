@@ -3,429 +3,518 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>A-B 音视频播放器 V3.1 (保留原版兼容)</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
-    <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
-    
+    <title>A-B 音频循环播放器（纯本地/服务器通用版）</title>
     <style>
-        .plyr { height: 100%; max-height: 70vh; border-radius: 0.75rem; --plyr-color-main: #2563eb; }
-        body { background-color: #0f172a; color: #f8fafc; }
-        ::-webkit-scrollbar { width: 8px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --panel-2: #111827;
+            --border: #334155;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #2563eb;
+            --accent-hover: #3b82f6;
+            --danger: #7f1d1d;
+            --ok: #14532d;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            background: var(--bg);
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+            overflow: hidden;
+        }
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            padding: 18px;
+            overflow-y: auto;
+        }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+        .dropzone {
+            border: 2px dashed #475569;
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            transition: border-color .15s, background .15s;
+        }
+        .dropzone.dragover {
+            border-color: var(--accent-hover);
+            background: rgba(37, 99, 235, 0.12);
+        }
+        .file-btn {
+            display: inline-block;
+            background: var(--accent);
+            color: #fff;
+            font-weight: 700;
+            padding: 10px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .file-btn:hover { background: var(--accent-hover); }
+        input[type="file"] { display: none; }
+        .formats {
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .stage {
+            position: relative;
+            background: linear-gradient(135deg, #0f172a, #172554 60%, #0f172a);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .stage-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .badge {
+            font-size: 12px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(37, 99, 235, 0.25);
+            border: 1px solid rgba(96, 165, 250, 0.5);
+            color: #bfdbfe;
+            flex-shrink: 0;
+        }
+        .track-title {
+            font-size: 18px;
+            font-weight: 700;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .loop-pill {
+            font-size: 12px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: var(--accent);
+            color: #fff;
+            display: none;
+        }
+        .loop-pill.active { display: inline-block; }
+        audio { width: 100%; height: 46px; }
+        .ab-grid {
+            display: grid;
+            grid-template-columns: 5fr 5fr 2fr;
+            gap: 12px;
+        }
+        .ab-col { display: flex; flex-direction: column; gap: 6px; }
+        button {
+            border: none;
+            color: var(--text);
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 10px;
+            font-weight: 700;
+            transition: background .15s, opacity .15s, transform .05s;
+        }
+        button:active:not(:disabled) { transform: scale(0.98); }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        .btn-ab {
+            background: #334155;
+            padding: 16px 12px;
+            font-size: 18px;
+            min-height: 68px;
+            border: 2px solid transparent;
+        }
+        .btn-ab:hover:not(:disabled) { background: #475569; }
+        .btn-ab.set {
+            background: var(--accent);
+            border-color: #93c5fd;
+        }
+        .btn-clear-pt {
+            background: var(--panel-2);
+            color: var(--muted);
+            padding: 6px;
+            font-size: 12px;
+            border-radius: 6px;
+        }
+        .btn-clear-pt:hover { color: #fca5a5; background: #1f2937; }
+        .side-tools { display: flex; flex-direction: column; gap: 8px; height: 100%; }
+        .btn-clear-all {
+            flex: 1;
+            background: rgba(127, 29, 29, 0.55);
+            color: #fecaca;
+            font-size: 14px;
+        }
+        .btn-clear-all:hover { background: var(--danger); }
+        select.speed {
+            flex: 1;
+            background: var(--panel-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 14px;
+            text-align: center;
+            cursor: pointer;
+        }
+        .hint { font-size: 12px; color: var(--muted); text-align: center; }
+        .sidebar {
+            width: 310px;
+            background: var(--panel-2);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+        .sidebar-head {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .clear-hist {
+            background: transparent;
+            color: var(--muted);
+            font-size: 12px;
+            padding: 4px 8px;
+        }
+        .clear-hist:hover { color: #fca5a5; }
+        .history-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .hist-item {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            cursor: pointer;
+        }
+        .hist-item:hover { border-color: var(--accent-hover); }
+        .hist-name { font-size: 13px; font-weight: 700; word-break: break-all; }
+        .hist-meta {
+            margin-top: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--muted);
+        }
+        .tag-ab {
+            background: var(--ok);
+            color: #bbf7d0;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+        .err-msg {
+            font-size: 12px;
+            color: #fca5a5;
+            min-height: 18px;
+        }
     </style>
 </head>
-<body class="h-screen flex overflow-hidden">
-
-    <div class="flex-1 flex flex-col p-4 space-y-4 overflow-y-auto">
-        
-        <div class="bg-gray-800 p-4 rounded-xl shadow-lg flex gap-4 items-center">
-            <div class="flex bg-gray-700 rounded-lg p-1 shrink-0">
-                <button onclick="switchMode('youtube')" id="tab-yt" class="px-4 py-2 rounded-md text-sm font-bold bg-blue-600 transition-all">YouTube</button>
-                <button onclick="switchMode('local')" id="tab-local" class="px-4 py-2 rounded-md text-sm font-bold text-gray-400 hover:text-white transition-all">本地音视频</button>
-            </div>
-
-            <div id="input-youtube" class="flex-1 flex gap-2">
-                <input type="text" id="yt-url" placeholder="粘贴 YouTube 网址" 
-                       class="flex-1 bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 font-mono text-sm">
-                <button onclick="loadYouTube()" class="bg-blue-600 hover:bg-blue-500 px-6 py-2 rounded-lg font-bold shadow-lg">播放</button>
-            </div>
-
-            <div id="input-local" class="flex-1 hidden">
-                <input type="file" id="local-file"
-                       accept="video/*,audio/*,.mp3,.m4a,.m4b,.aac,.wav,.ogg,.oga,.flac,.opus,.aiff,.aif,.wma"
-                       class="block w-full text-sm text-gray-400
-                  file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0
-                  file:text-sm file:font-semibold file:bg-blue-600 file:text-white
-                  hover:file:bg-blue-500 cursor-pointer"/>
-            </div>
+<body>
+    <div class="main">
+        <div class="card dropzone" id="dropzone">
+            <label class="file-btn" for="audio-file">选择本地音频文件</label>
+            <input type="file" id="audio-file" accept="audio/*,.mp3,.m4a,.m4b,.aac,.wav,.ogg,.oga,.flac,.opus,.aiff,.aif,.webm">
+            <div class="formats">或直接把音频拖到这里 · 支持 MP3 / M4A / AAC / WAV / OGG / FLAC / OPUS / M4B / AIFF</div>
         </div>
 
-        <div id="stage-box" class="w-full bg-black rounded-xl shadow-2xl relative group aspect-video flex justify-center items-center overflow-hidden border border-gray-700">
-            <div id="video-container" class="w-full h-full flex justify-center items-center">
-                <video id="player" playsinline controls class="w-full h-full"></video>
-            </div>
-
-            <div id="audio-container" class="hidden w-full h-full bg-slate-900 flex-col items-center justify-center p-6 gap-4">
-                <div id="audio-format" class="text-xs px-3 py-1 rounded-full bg-blue-900 text-blue-200 font-bold">AUDIO</div>
-                <div id="audio-title" class="text-lg font-bold text-white truncate max-w-xl">未选择音频</div>
-                <audio id="audio-player" controls class="w-full max-w-xl"></audio>
-            </div>
-            
-            <div id="loop-indicator" class="absolute top-4 right-4 bg-blue-600/90 px-3 py-1 rounded text-xs font-bold hidden backdrop-blur-md shadow-lg z-50 animate-pulse">
-                🔄 循环中
-            </div>
-        </div>
-
-        <div class="grid grid-cols-12 gap-4">
-            <div class="col-span-5 flex flex-col gap-1">
-                <button onclick="setA()" id="btn-a" class="w-full bg-gray-700 hover:bg-gray-600 text-white py-4 rounded-xl text-xl font-bold border-l-4 border-transparent transition-all shadow-md active:scale-95 relative group">
-                    <span id="text-a">🅰️ 设起点 (A)</span>
-                    <span class="absolute right-2 bottom-2 text-xs text-blue-300 opacity-0 group-hover:opacity-100 transition">点击更新</span>
-                </button>
-                <button onclick="clearPoint('a')" class="w-full py-1 text-xs text-gray-500 hover:text-red-400 bg-gray-800 rounded hover:bg-gray-700 transition">
-                    🗑️ 清除 A点
-                </button>
-            </div>
-
-            <div class="col-span-5 flex flex-col gap-1">
-                <button onclick="setB()" id="btn-b" disabled class="w-full bg-gray-700 hover:bg-gray-600 text-white py-4 rounded-xl text-xl font-bold border-l-4 border-transparent transition-all shadow-md opacity-50 cursor-not-allowed active:scale-95 relative group">
-                    <span id="text-b">🅱️ 设终点 (B)</span>
-                    <span class="absolute right-2 bottom-2 text-xs text-blue-300 opacity-0 group-hover:opacity-100 transition">点击更新</span>
-                </button>
-                <button onclick="clearPoint('b')" class="w-full py-1 text-xs text-gray-500 hover:text-red-400 bg-gray-800 rounded hover:bg-gray-700 transition">
-                    🗑️ 清除 B点
-                </button>
-            </div>
-
-            <div class="col-span-2 flex flex-col gap-2">
-                 <button onclick="clearAll()" class="bg-red-900/40 hover:bg-red-800 text-red-200 py-2 rounded-lg text-sm font-bold shadow-md active:scale-95 h-1/2">
-                    ❌ 全清
-                </button>
-                
-                <div class="bg-gray-800 rounded-lg flex items-center justify-center relative group cursor-pointer hover:bg-gray-700 transition h-1/2">
-                    <select id="speed-select" onchange="changeSpeed(this.value)" class="bg-transparent text-white font-bold text-sm text-center outline-none cursor-pointer appearance-none w-full h-full absolute inset-0 z-10">
-                        <option value="0.5" class="bg-gray-800">0.5x</option>
-                        <option value="0.75" class="bg-gray-800">0.75x</option>
-                        <option value="1.0" selected class="bg-gray-800">1.0x</option>
-                        <option value="1.25" class="bg-gray-800">1.25x</option>
-                        <option value="1.5" class="bg-gray-800">1.5x</option>
-                        <option value="2.0" class="bg-gray-800">2.0x</option>
-                    </select>
-                    <div class="text-sm font-bold pointer-events-none z-0" id="speed-display">1.0x</div>
+        <div class="stage">
+            <div class="stage-top">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                    <span class="badge" id="ext-badge">AUDIO</span>
+                    <span class="track-title" id="track-title">尚未选择音频</span>
                 </div>
+                <span class="loop-pill" id="loop-pill">🔄 A-B 循环中</span>
+            </div>
+            <audio id="audio" controls preload="metadata"></audio>
+            <div class="err-msg" id="err-msg"></div>
+        </div>
+
+        <div class="ab-grid">
+            <div class="ab-col">
+                <button type="button" class="btn-ab" id="btn-a">🅰️ 设起点 (A)</button>
+                <button type="button" class="btn-clear-pt" id="clear-a">🗑️ 清除 A 点</button>
+            </div>
+            <div class="ab-col">
+                <button type="button" class="btn-ab" id="btn-b" disabled>🅱️ 设终点 (B)</button>
+                <button type="button" class="btn-clear-pt" id="clear-b">🗑️ 清除 B 点</button>
+            </div>
+            <div class="side-tools">
+                <button type="button" class="btn-clear-all" id="clear-all">❌ 全清</button>
+                <select class="speed" id="speed" title="播放倍速">
+                    <option value="0.5">0.5x</option>
+                    <option value="0.75">0.75x</option>
+                    <option value="1" selected>1.0x</option>
+                    <option value="1.25">1.25x</option>
+                    <option value="1.5">1.5x</option>
+                    <option value="2">2.0x</option>
+                </select>
             </div>
         </div>
-        
-        <div class="text-center text-xs text-gray-500 mt-2">
-            提示：在循环中，再次点击 A 或 B 可直接更新时间，不会打断循环。
-        </div>
+
+        <div class="hint">快捷键：← 设 A 点 · → 设 B 点 · Esc 清除 A-B（循环中可随时重设 A 或 B 微调）</div>
     </div>
 
-    <div class="w-80 bg-gray-900 border-l border-gray-800 flex flex-col shadow-2xl z-20">
-        <div class="p-4 border-b border-gray-800 bg-gray-900 flex justify-between items-center">
-            <h2 class="text-sm font-bold text-gray-300">📜 播放历史</h2>
-            <button onclick="clearHistory()" class="text-xs text-gray-600 hover:text-red-400">清空</button>
+    <aside class="sidebar">
+        <div class="sidebar-head">
+            <span>📜 播放历史</span>
+            <button type="button" class="clear-hist" id="clear-hist">清空</button>
         </div>
-        <div id="history-list" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
-    </div>
+        <div class="history-list" id="history-list"></div>
+    </aside>
 
     <script>
-        const AUDIO_EXTS = ['mp3', 'm4a', 'm4b', 'aac', 'wav', 'ogg', 'oga', 'flac', 'opus', 'aiff', 'aif', 'wma'];
-        const audioEl = document.getElementById('audio-player');
+        const STORAGE_KEY = 'audio_ab_history_v1';
+        const audio = document.getElementById('audio');
+        const fileInput = document.getElementById('audio-file');
+        const dropzone = document.getElementById('dropzone');
+        const btnA = document.getElementById('btn-a');
+        const btnB = document.getElementById('btn-b');
+        const loopPill = document.getElementById('loop-pill');
+        const errMsg = document.getElementById('err-msg');
+        const speedSelect = document.getElementById('speed');
+        const historyList = document.getElementById('history-list');
 
-        let player = null;
-        let activeSourceType = 'video'; // 'video' | 'audio'
         let loopA = null;
         let loopB = null;
-        let currentMode = 'youtube';
-        let currentBlobUrl = null;
-        let historyData = JSON.parse(localStorage.getItem('video_ab_history_v3')) || [];
-        let currentMedia = { id: null, title: null, type: null, mediaKind: 'video' };
+        let currentUrl = null;
+        let currentFileName = null;
+        let historyData = loadStorage();
+        let lastSaveTick = -1;
 
-        function getCurrentTime() {
-            return activeSourceType === 'audio' ? (audioEl.currentTime || 0) : (player ? (player.currentTime || 0) : 0);
-        }
-
-        function setCurrentTime(val) {
-            if (activeSourceType === 'audio') {
-                audioEl.currentTime = val;
-            } else if (player) {
-                player.currentTime = val;
+        function loadStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                return raw ? JSON.parse(raw) : [];
+            } catch (_) {
+                return [];
             }
         }
 
-        function playActive() {
-            if (activeSourceType === 'audio') {
-                return audioEl.play().catch(() => {});
+        function saveStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(historyData));
+            } catch (_) {}
+        }
+
+        function fmt(sec) {
+            if (!Number.isFinite(sec) || sec < 0) return '0:00';
+            const total = Math.floor(sec);
+            const m = Math.floor(total / 60);
+            const s = total % 60;
+            return m + ':' + String(s).padStart(2, '0');
+        }
+
+        function hasValidLoop() {
+            return loopA !== null && loopB !== null && loopB > loopA;
+        }
+
+        function updateUI() {
+            if (loopA !== null) {
+                btnA.innerHTML = '起点 A<br><span style="font-size:14px;font-family:monospace;">' + fmt(loopA) + '</span>';
+                btnA.classList.add('set');
+                btnB.disabled = false;
+            } else {
+                btnA.textContent = '🅰️ 设起点 (A)';
+                btnA.classList.remove('set');
+                btnB.disabled = true;
             }
-            return player ? player.play().catch(() => {}) : Promise.resolve();
-        }
 
-        function showAudioUI(name, ext) {
-            activeSourceType = 'audio';
-            if (player) player.pause();
-            document.getElementById('video-container').classList.add('hidden');
-            const audioBox = document.getElementById('audio-container');
-            audioBox.classList.remove('hidden');
-            audioBox.classList.add('flex');
-            document.getElementById('audio-title').innerText = name;
-            document.getElementById('audio-format').innerText = (ext || 'AUDIO').toUpperCase();
-        }
-
-        function showVideoUI() {
-            activeSourceType = 'video';
-            audioEl.pause();
-            const audioBox = document.getElementById('audio-container');
-            audioBox.classList.add('hidden');
-            audioBox.classList.remove('flex');
-            document.getElementById('video-container').classList.remove('hidden');
-        }
-
-        function handleLoopTick(t) {
-            if (loopA !== null && loopB !== null && loopB > loopA) {
-                if (t >= loopB || t < loopA - 0.5) {
-                    setCurrentTime(loopA);
-                    playActive();
-                }
+            if (loopB !== null) {
+                btnB.innerHTML = '终点 B<br><span style="font-size:14px;font-family:monospace;">' + fmt(loopB) + '</span>';
+                btnB.classList.add('set');
+            } else {
+                btnB.textContent = '🅱️ 设终点 (B)';
+                btnB.classList.remove('set');
             }
+
+            loopPill.classList.toggle('active', hasValidLoop());
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            player = new Plyr('#player', {
-                controls: ['play-large', 'play', 'progress', 'current-time', 'mute', 'volume', 'fullscreen'],
-                keyboard: { focused: true, global: true },
-                speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 2] },
-                youtube: { noCookie: true, rel: 0, showinfo: 0, iv_load_policy: 3, modestbranding: 1 }
-            });
+        function saveHistory() {
+            if (!currentFileName) return;
+            const record = {
+                name: currentFileName,
+                timestamp: audio.currentTime || 0,
+                loop: hasValidLoop() ? { a: loopA, b: loopB } : null
+            };
+            historyData = historyData.filter(item => item.name !== record.name);
+            historyData.unshift(record);
+            historyData = historyData.slice(0, 20);
+            saveStorage();
+            renderHistory();
+        }
 
-            player.on('timeupdate', () => {
-                if (activeSourceType === 'video') {
-                    handleLoopTick(player.currentTime);
-                    if (Math.floor(player.currentTime) % 5 === 0) saveHistory();
+        function renderHistory() {
+            historyList.innerHTML = '';
+            if (!historyData.length) {
+                historyList.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;margin-top:24px;">暂无播放记录</div>';
+                return;
+            }
+            historyData.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'hist-item';
+                div.innerHTML =
+                    '<div class="hist-name">' + escapeHtml(item.name) + '</div>' +
+                    '<div class="hist-meta"><span>进度 ' + fmt(item.timestamp) + '</span>' +
+                    (item.loop ? '<span class="tag-ab">A-B ' + fmt(item.loop.a) + '-' + fmt(item.loop.b) + '</span>' : '') +
+                    '</div>';
+                div.addEventListener('click', () => {
+                    alert('请重新选择该音频文件以恢复进度与 A-B 点：\n' + item.name);
+                    fileInput.click();
+                });
+                historyList.appendChild(div);
+            });
+        }
+
+        function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
+        function loadFile(file) {
+            if (!file) return;
+            errMsg.textContent = '';
+            if (currentUrl) {
+                URL.revokeObjectURL(currentUrl);
+                currentUrl = null;
+            }
+            currentUrl = URL.createObjectURL(file);
+            currentFileName = file.name;
+
+            const ext = (file.name.split('.').pop() || 'AUDIO').toUpperCase();
+            document.getElementById('ext-badge').textContent = ext;
+            document.getElementById('track-title').textContent = file.name;
+
+            loopA = null;
+            loopB = null;
+            updateUI();
+
+            const saved = historyData.find(item => item.name === file.name);
+            audio.src = currentUrl;
+            audio.playbackRate = parseFloat(speedSelect.value) || 1;
+            audio.load();
+
+            audio.addEventListener('loadedmetadata', () => {
+                if (saved) {
+                    if (saved.timestamp) audio.currentTime = saved.timestamp;
+                    if (saved.loop) {
+                        loopA = saved.loop.a;
+                        loopB = saved.loop.b;
+                        updateUI();
+                    }
                 }
-            });
+                audio.play().catch(() => {});
+                saveHistory();
+            }, { once: true });
+        }
 
-            audioEl.addEventListener('timeupdate', () => {
-                if (activeSourceType === 'audio') {
-                    handleLoopTick(audioEl.currentTime);
-                    if (Math.floor(audioEl.currentTime) % 5 === 0) saveHistory();
-                }
-            });
+        fileInput.addEventListener('change', e => loadFile(e.target.files && e.target.files[0]));
 
-            player.on('ratechange', () => {
-                document.getElementById('speed-display').innerText = player.speed + 'x';
-                document.getElementById('speed-select').value = player.speed;
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropzone.addEventListener(evt, e => {
+                e.preventDefault();
+                dropzone.classList.add('dragover');
             });
-
-            renderHistoryUI();
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropzone.addEventListener(evt, e => {
+                e.preventDefault();
+                dropzone.classList.remove('dragover');
+            });
+        });
+        dropzone.addEventListener('drop', e => {
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            loadFile(file);
         });
 
-        function setA() {
-            const t = getCurrentTime();
+        btnA.addEventListener('click', () => {
+            const t = audio.currentTime || 0;
             if (loopB !== null && t >= loopB) loopB = null;
             loopA = t;
             updateUI();
             saveHistory();
-        }
+        });
 
-        function setB() {
-            if (loopA === null) return alert("请先设置起点 A");
-            const t = getCurrentTime();
+        btnB.addEventListener('click', () => {
+            if (loopA === null) return;
+            const t = audio.currentTime || 0;
             if (t > loopA) {
                 loopB = t;
             } else {
-                const oldA = loopA;
+                loopB = loopA;
                 loopA = t;
-                loopB = oldA;
             }
-            setCurrentTime(loopA);
-            playActive();
+            audio.currentTime = loopA;
+            audio.play().catch(() => {});
             updateUI();
             saveHistory();
-        }
+        });
 
-        function clearPoint(point) {
-            if (point === 'a') loopA = null;
-            if (point === 'b') loopB = null;
-            updateUI();
-            saveHistory();
-        }
+        document.getElementById('clear-a').addEventListener('click', () => { loopA = null; updateUI(); saveHistory(); });
+        document.getElementById('clear-b').addEventListener('click', () => { loopB = null; updateUI(); saveHistory(); });
+        document.getElementById('clear-all').addEventListener('click', () => { loopA = null; loopB = null; updateUI(); saveHistory(); });
 
-        function clearAll() {
-            loopA = null;
-            loopB = null;
-            updateUI();
-            saveHistory();
-        }
+        speedSelect.addEventListener('change', () => {
+            audio.playbackRate = parseFloat(speedSelect.value) || 1;
+        });
 
-        function updateUI() {
-            const btnA = document.getElementById('btn-a');
-            const btnB = document.getElementById('btn-b');
-            const txtA = document.getElementById('text-a');
-            const txtB = document.getElementById('text-b');
-            const indicator = document.getElementById('loop-indicator');
-
-            if (loopA !== null) {
-                txtA.innerHTML = `<span class="text-xs opacity-60">起点</span><br>${formatTime(loopA)}`;
-                btnA.classList.add('bg-blue-600', 'border-blue-300');
-                btnA.classList.remove('bg-gray-700', 'border-transparent');
-                btnB.disabled = false;
-                btnB.classList.remove('opacity-50', 'cursor-not-allowed');
-            } else {
-                txtA.innerText = "🅰️ 设起点 (A)";
-                btnA.classList.add('bg-gray-700', 'border-transparent');
-                btnA.classList.remove('bg-blue-600', 'border-blue-300');
-                btnB.disabled = true;
-                btnB.classList.add('opacity-50', 'cursor-not-allowed');
+        audio.addEventListener('timeupdate', () => {
+            const t = audio.currentTime || 0;
+            if (hasValidLoop() && (t >= loopB || t < loopA - 0.5)) {
+                audio.currentTime = loopA;
+                audio.play().catch(() => {});
             }
-
-            if (loopB !== null) {
-                txtB.innerHTML = `<span class="text-xs opacity-60">终点</span><br>${formatTime(loopB)}`;
-                btnB.classList.add('bg-blue-600', 'border-blue-300');
-                btnB.classList.remove('animate-pulse');
-            } else {
-                txtB.innerText = "🅱️ 设终点 (B)";
-                btnB.classList.remove('bg-blue-600', 'border-blue-300');
-                if (loopA !== null) btnB.classList.add('animate-pulse');
-            }
-
-            if (loopA !== null && loopB !== null && loopB > loopA) {
-                indicator.classList.remove('hidden');
-            } else {
-                indicator.classList.add('hidden');
-            }
-        }
-
-        function switchMode(mode) {
-            currentMode = mode;
-            const btnYt = document.getElementById('tab-yt');
-            const btnLocal = document.getElementById('tab-local');
-            const inputYt = document.getElementById('input-youtube');
-            const inputLocal = document.getElementById('input-local');
-
-            if (mode === 'youtube') {
-                btnYt.className = "px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow-lg";
-                btnLocal.className = "px-4 py-2 rounded-md text-sm font-bold text-gray-500 hover:text-white";
-                inputYt.classList.remove('hidden'); inputYt.classList.add('flex');
-                inputLocal.classList.add('hidden');
-                showVideoUI();
-            } else {
-                btnLocal.className = "px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow-lg";
-                btnYt.className = "px-4 py-2 rounded-md text-sm font-bold text-gray-500 hover:text-white";
-                inputLocal.classList.remove('hidden');
-                inputYt.classList.remove('flex'); inputYt.classList.add('hidden');
-            }
-        }
-
-        function loadYouTube(urlOverride = null, startAt = 0, loopPoints = null) {
-            const url = urlOverride || document.getElementById('yt-url').value;
-            if (!url) return alert("请输入 YouTube 网址");
-            const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-            const match = url.match(regExp);
-            
-            if (match && match[2].length === 11) {
-                showVideoUI();
-                if (currentBlobUrl) { URL.revokeObjectURL(currentBlobUrl); currentBlobUrl = null; }
-                const videoId = match[2];
-                player.source = { type: 'video', sources: [{ src: videoId, provider: 'youtube' }] };
-                currentMedia = { id: videoId, title: `YouTube (${videoId})`, type: 'youtube', mediaKind: 'video' };
-                clearAll();
-                setTimeout(() => { const poster = document.querySelector('.plyr__poster'); if(poster) poster.style.display = 'none'; }, 1000);
-                player.once('ready', () => {
-                    if (startAt > 0) player.currentTime = startAt;
-                    if (loopPoints) { loopA = loopPoints.a; loopB = loopPoints.b; updateUI(); }
-                    saveHistory();
-                });
-            } else { alert("无效链接"); }
-        }
-
-        document.getElementById('local-file').addEventListener('change', function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
-            const url = URL.createObjectURL(file);
-            currentBlobUrl = url;
-
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            const isAudio = (file.type && file.type.startsWith('audio/')) || AUDIO_EXTS.includes(ext);
-            const saved = historyData.find(h => h.id === file.name && h.type === 'local');
-
-            clearAll();
-            currentMedia = { id: file.name, title: file.name, type: 'local', mediaKind: isAudio ? 'audio' : 'video' };
-
-            if (isAudio) {
-                showAudioUI(file.name, ext);
-                audioEl.src = url;
-                audioEl.playbackRate = parseFloat(document.getElementById('speed-select').value) || 1;
-                audioEl.addEventListener('loadedmetadata', () => {
-                    if (saved) {
-                        audioEl.currentTime = saved.timestamp || 0;
-                        if (saved.loop) { loopA = saved.loop.a; loopB = saved.loop.b; updateUI(); }
-                    }
-                    audioEl.play().catch(() => {});
-                    saveHistory();
-                }, { once: true });
-            } else {
-                showVideoUI();
-                player.source = { type: 'video', sources: [{ src: url, type: file.type || 'video/mp4' }] };
-                player.once('ready', () => {
-                    if (saved) {
-                        player.currentTime = saved.timestamp || 0;
-                        if (saved.loop) { loopA = saved.loop.a; loopB = saved.loop.b; updateUI(); }
-                        player.play().catch(() => {});
-                    }
-                    saveHistory();
-                });
+            const tick = Math.floor(t / 5);
+            if (tick !== lastSaveTick) {
+                lastSaveTick = tick;
+                saveHistory();
             }
         });
 
-        function changeSpeed(val) {
-            const rate = parseFloat(val);
-            if (player) player.speed = rate;
-            audioEl.playbackRate = rate;
-            document.getElementById('speed-display').innerText = rate + 'x';
-        }
-
-        function saveHistory() {
-            if (!currentMedia.id) return;
-            const record = {
-                id: currentMedia.id,
-                title: currentMedia.title,
-                type: currentMedia.type,
-                mediaKind: currentMedia.mediaKind || 'video',
-                timestamp: getCurrentTime(),
-                loop: (loopA !== null && loopB !== null && loopB > loopA) ? { a: loopA, b: loopB } : null,
-                date: new Date().getTime()
-            };
-            const index = historyData.findIndex(h => h.id === record.id && h.type === record.type);
-            if (index > -1) historyData.splice(index, 1);
-            historyData.unshift(record);
-            if (historyData.length > 20) historyData.pop();
-            localStorage.setItem('video_ab_history_v3', JSON.stringify(historyData));
-            renderHistoryUI();
-        }
-
-        function renderHistoryUI() {
-            const list = document.getElementById('history-list');
-            list.innerHTML = '';
-            if (historyData.length === 0) return list.innerHTML = '<div class="text-center text-gray-600 mt-10 text-xs">暂无记录</div>';
-            historyData.forEach(item => {
-                const div = document.createElement('div');
-                div.className = "bg-gray-800 hover:bg-gray-700 p-3 rounded-lg cursor-pointer transition-all border border-gray-700 hover:border-blue-500 group";
-                const isYt = item.type === 'youtube';
-                const isAudio = !isYt && item.mediaKind === 'audio';
-                const badgeClass = isYt ? 'bg-red-900 text-red-200' : (isAudio ? 'bg-purple-900 text-purple-200' : 'bg-blue-900 text-blue-200');
-                const badgeText = isYt ? 'YT' : (isAudio ? 'AUDIO' : 'FILE');
-                div.innerHTML = `
-                    <div class="flex items-center gap-2 mb-2"><span class="text-xs font-bold px-1.5 py-0.5 rounded ${badgeClass}">${badgeText}</span><div class="text-xs font-bold text-gray-300 truncate flex-1">${item.title}</div></div>
-                    <div class="flex justify-between items-end"><div class="text-[10px] text-gray-500">进度: <span class="text-blue-400 font-mono">${formatTime(item.timestamp)}</span></div>${item.loop ? '<span class="text-[10px] bg-green-900 text-green-300 px-1 rounded">A-B</span>' : ''}</div>
-                `;
-                div.onclick = () => restoreHistory(item);
-                list.appendChild(div);
-            });
-        }
-
-        function restoreHistory(item) {
-            if (item.type === 'youtube') {
-                switchMode('youtube'); document.getElementById('yt-url').value = `https://youtu.be/${item.id}`;
-                loadYouTube(null, item.timestamp, item.loop);
-            } else {
-                switchMode('local'); alert(`请重新选择文件：\n${item.id}`);
-                const box = document.getElementById('input-local'); box.classList.add('ring-2', 'ring-blue-500'); setTimeout(() => box.classList.remove('ring-2', 'ring-blue-500'), 2000);
-            }
-        }
-
-        function clearHistory() { if(confirm('清空所有？')) { localStorage.removeItem('video_ab_history_v3'); historyData = []; renderHistoryUI(); } }
-        function formatTime(s) { if (!s) return "0:00"; const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return `${m}:${sec.toString().padStart(2, '0')}`; }
-
-        document.addEventListener('keydown', (e) => {
-            if (e.target.tagName === 'INPUT') return;
-            if (e.code === 'ArrowLeft') setA();
-            if (e.code === 'ArrowRight') setB();
-            if (e.code === 'Escape') clearAll();
+        audio.addEventListener('error', () => {
+            errMsg.textContent = '当前浏览器无法解码该音频文件（如部分 WMA / 特殊封装），建议转成 MP3 或 M4A 后再试。';
         });
+
+        document.getElementById('clear-hist').addEventListener('click', () => {
+            if (!confirm('确定清空播放历史？')) return;
+            historyData = [];
+            saveStorage();
+            renderHistory();
+        });
+
+        document.addEventListener('keydown', e => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+            if (e.code === 'ArrowLeft') btnA.click();
+            if (e.code === 'ArrowRight') btnB.click();
+            if (e.code === 'Escape') document.getElementById('clear-all').click();
+        });
+
+        renderHistory();
+        updateUI();
     </script>
 </body>
 </html>
